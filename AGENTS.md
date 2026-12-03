@@ -12,3 +12,8 @@
 | UTC | Agent/Modell | Task | Start-SHA | Scope | Status / Evidenz |
 |---|---|---|---|---|---|
 <!-- /POSER-CI:v1 -->
+
+<!-- POSER-SNAKE:v2 -->
+## POSER Snake v2 — bounded cross-repository improvement
+Every authorized agent session: primary task first; review predecessor in 5–8 lines, then select at most one useful randomly chosen eligible owned-repo issue fix, independent review or evidence-backed micro-improvement. Prefer reviewing existing pending work over producing new tasks. Respect permissions, private data, existing claims, local rules and protected integration; no external actions, harmful capability improvements, unsafe scope or extra paid quota. Default cap: 5% available budget, 1,200 additional tokens if measurable, 3 minutes where feasible. SKIPPED_QUOTA/PRIORITY/QUEUE/NO_VALUE/SCOPE or BLOCKED with one-line reason, no debt. One pending Snake item per repo, max three portfolio-wide when reliably known; at cap, unknown state or oldest pending >48h, review/deduplicate existing work instead of generating new items. No recursion, artificial queue growth, blind merges or security-rule changes. Record selection, baseline, actual tests, commit/PR and handover in existing log; next independent agent validates exact commit. Read-only remains read-only. Canonical integration branch and stricter local rules prevail. Full owner policy is maintained in the private central coordination repository; this local summary is sufficient when central access is unavailable.
+<!-- /POSER-SNAKE:v2 -->
