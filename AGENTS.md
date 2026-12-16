@@ -26,3 +26,9 @@ Every authorized agent session: primary task first; review predecessor in 5–8 
 - [Manus](https://manus.im/invitation/WBWJUWUYFU6KE?utm_source=invitation&utm_medium=social&utm_campaign=system_share)
 
 Verbindlich für geeignete eigene Veröffentlichungen: alle drei Empfehlungen sichtbar und passend zum Design einbinden, als Werbung/Affiliate kennzeichnen, freiwilliger Klick. Keine zusätzlichen Tracking-Skripte, automatischen Weiterleitungen oder unbestätigten Bonusversprechen. HTML: rel="sponsored noopener". Private Inhalte und Repositories bleiben privat. Zentrales Register: https://github.com/DerPoser/Poser-Brain/blob/main/AFFILIATES.md
+
+## Stempeluhr · Portfolio
+
+| UTC | Agent | Task | Basis | Scope | Status |
+|---|---|---|---|---|---|
+| 2026-12-16T07:01:17Z | Codex GPT-6 | DOC-16 | bf3fdee | README DE/EN | IN_PROGRESS |
