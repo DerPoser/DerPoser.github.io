@@ -32,3 +32,4 @@ Verbindlich für geeignete eigene Veröffentlichungen: alle drei Empfehlungen si
 | UTC | Agent | Task | Basis | Scope | Status |
 |---|---|---|---|---|---|
 | 2026-12-16T07:01:17Z | Codex GPT-6 | DOC-16 | bf3fdee | README DE/EN | IN_PROGRESS |
+| 2026-12-16T07:02:02Z | Codex GPT-6 | DOC-16 | bf3fdee | README DE/EN | REVIEW acf09bc, Textvergleich bestanden, app-ads.txt unverändert. Nächster Schritt ist die unabhängige Linkprüfung. |
