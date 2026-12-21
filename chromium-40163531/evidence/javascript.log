@@ -1,0 +1,14 @@
+✔ every frame has valid reference cells and complementary pairs (36.476348ms)
+✔ phase is tied to elapsed time, resets after one period (0.129465ms)
+✔ smooth 60Hz control (0.773185ms)
+✔ RAF and arrival gaps can occur independently (0.135074ms)
+✔ threshold depends on configured display (0.175064ms)
+✔ invalid traces cannot look like success (0.26546ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 177.380327

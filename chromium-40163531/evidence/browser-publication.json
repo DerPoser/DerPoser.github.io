@@ -1,0 +1,25 @@
+{
+  "scope": "Headless local functional checks only, no physical camera or display",
+  "marker_readbacks": 22,
+  "motion_checks": 6,
+  "synthetic_sequences": 4,
+  "stop_and_resize": true,
+  "exports": [
+    {
+      "mode": "webgl",
+      "frames": 589,
+      "width": 720,
+      "height": 239,
+      "duration": 9999.7,
+      "gaps": 12
+    },
+    {
+      "mode": "2d",
+      "frames": 601,
+      "width": 720,
+      "height": 239,
+      "duration": 9999.599999999999,
+      "gaps": 0
+    }
+  ]
+}

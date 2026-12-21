@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Bildtakt · Chromium 40163531</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d141a;color:#ecf3f5;font:16px/1.5 system-ui,sans-serif}
+main{width:min(980px,92%);margin:4vh auto}header,section,.controls{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+header{justify-content:space-between;border-bottom:1px solid #35424b;padding-bottom:14px}
+small,.key{font:600 .79rem/1.5 ui-monospace,monospace;letter-spacing:.08em;color:#83ebcf}
+h1{font-size:clamp(2rem,4vw,3rem);letter-spacing:-.04em;margin:.55em 0 .1em;line-height:1.15}
+p{margin:.5em 0 1.1em;color:#c1ced3;max-width:76ch}
+.controls{margin:20px 0;align-items:end;gap:12px}
+label{flex:1;min-width:110px;font-size:.86rem;color:#c1ced3}
+select,button,a{font:inherit;border:1px solid #43535d;background:#17242d;color:inherit;padding:.7rem 1rem;border-radius:7px;line-height:1.3}
+select{display:block;width:100%;margin-top:5px;font-size:1rem}
+button,a{font-weight:650;cursor:pointer}button{background:#83ebcf;color:#102320;border-color:#83ebcf;min-width:135px}a{text-decoration:none}
+button:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #ffda7c;outline-offset:3px}
+#stage{aspect-ratio:3/1;background:#101820;border:1px solid #43535d;overflow:hidden}
+canvas{display:block;width:100%;height:100%}section{margin:15px 0;justify-content:space-between}
+details{border-top:1px solid #35424b;padding-top:16px}summary{cursor:pointer;color:#83ebcf}
+li{margin:8px 0;color:#c1ced3}output{font-variant-numeric:tabular-nums}strong{color:#fff}
+@media(max-width:620px){main{margin:1rem auto}.controls{gap:9px}#stage{aspect-ratio:1.65}button{flex:auto}}
+</style>
+<main>
+<header><small>CHROMIUM &nbsp;/&nbsp; 40163531</small><span class="key">OFFLINE · 01</span></header>
+<h1>Bildtakt messen</h1>
+<p>Bewegen sich die Streifen gleichmäßig? Die Schwarz-Weiß-Leiste markiert jedes Bild. Mit einer externen Zeitlupenaufnahme lässt sich prüfen, was auf dem Bildschirm ankommt.</p>
+<div class="controls">
+<label>Zeichenmethode<select id="mode"><option value="webgl">WebGL 2</option><option value="2d">Canvas 2D</option></select></label>
+<label>Bildschirmfrequenz<select id="hz"><option>60</option><option>75</option><option>90</option><option>120</option><option>144</option><option>165</option><option>240</option></select></label>
+<label>Messdauer<select id="seconds"><option value="10">10 Sekunden</option><option value="30">30 Sekunden</option><option value="60">60 Sekunden</option></select></label>
+<button id="start" type="button">Starten</button>
+</div>
+<div id="stage"><canvas aria-label="Messfeld mit Bildnummer und vier beweglichen Streifen"></canvas></div>
+<section><output id="status" aria-live="polite">Bereit. Die Messung beginnt nach 2 Sekunden Vorlauf.</output>
+<a id="export" hidden>Messdaten speichern</a></section>
+<details><summary>So vergleichst du beide Durchläufe</summary><ol>
+<li>Wähle die tatsächlich eingestellte, feste Bildschirmfrequenz in Hz. Für den gemeldeten Fehler sind 60 Hz relevant. Diese Auswahl ändert nur die Auswertung.</li>
+<li>Falls du filmst, richte eine externe Kamera gerade auf die gesamte Leiste. Nutze bei 60 Hz möglichst 240 Bilder pro Sekunde und eine kurze Belichtungszeit. Bewahre die Originalgeschwindigkeit.</li>
+<li>Lass den Tab im Vordergrund und das Fenster unverändert. Drücke bei Unwohlsein auf Stopp. Nach dem Vorlauf erscheint die Leiste über den Streifen.</li>
+<li>Speichere die Messdaten und wiederhole den Test mit der anderen Zeichenmethode. Die Datei enthält relative Zeiten und Bildeinstellungen. Der Test sendet keine Daten.</li>
+<li>Eine Lücke bedeutet, dass ein Zeitabstand über 1,5 Bildperioden lag. JavaScript allein kann keine sichtbaren Aussetzer beweisen. Die Videoauswertung steht im Begleitpaket.</li>
+</ol></details>
+</main>
+<script>"use strict";
+
+const SLOTS = 34;
+const MARKER_HEIGHT = 0.1;
+const PERIOD = 0.25;
+const BAND = 0.035;
+
+function marker(id) {
+  if (!Number.isInteger(id) || id < 1 || id > 65535) throw new RangeError("Invalid frame ID");
+  const slots = [1, 0];
+  for (let bit = 15; bit >= 0; --bit) {
+    const value = (id >> bit) & 1;
+    slots.push(value, 1 - value);
+  }
+  return slots;
+}
+
+function position(elapsed) {
+  return (elapsed / 4000) % PERIOD;
+}
+
+// Count intervals above 1.5 refresh periods independently on the two clocks.
+// No inference about frames reaching the display is possible from either clock.
+function summarize(samples, hz) {
+  if (!Number.isFinite(hz) || hz <= 0 || samples.length < 2) throw new Error("Missing timing data");
+  const limit = 1500 / hz;
+  const gaps = [];
+  let rafGaps = 0, arrivalGaps = 0, maxRaf = 0, maxArrival = 0;
+  let previous;
+  for (const sample of samples) {
+    const [id, raf, arrival] = sample;
+    if (id !== (previous ? previous[0] + 1 : 1) || id > 65535 ||
+        !Number.isFinite(raf) || !Number.isFinite(arrival)) throw new Error("Invalid sample");
+    if (previous) {
+      const dt = raf - previous[1], da = arrival - previous[2];
+      if (dt < 0 || da < 0) throw new Error("Non-monotonic clock");
+      maxRaf = Math.max(maxRaf, dt);
+      maxArrival = Math.max(maxArrival, da);
+      if (dt > limit) ++rafGaps;
+      if (da > limit) ++arrivalGaps;
+      if (dt > limit || da > limit) gaps.push({id, rafMs: dt, arrivalMs: da});
+    }
+    previous = sample;
+  }
+  if (previous[1] === samples[0][1]) throw new Error("Missing elapsed time");
+  return {frames: samples.length, limit, rafGaps, arrivalGaps, maxRaf, maxArrival,
+    meanHz: 1000 * (samples.length - 1) / (previous[1] - samples[0][1]), gaps};
+}
+
+if (typeof module !== "undefined") module.exports = {marker, position, summarize};
+
+"use strict";
+
+// The marker is part of the same submitted canvas as the moving bands.
+// A separate DOM overlay can advance while a stale WebGL texture is on screen.
+function makeRenderer(canvas, mode) {
+  const {width: w, height: h} = canvas;
+  if (mode === "2d") {
+    const ctx = canvas.getContext("2d", {alpha: false});
+    if (!ctx) throw new Error("Canvas 2D unavailable");
+    return (id, elapsed) => {
+      ctx.fillStyle = "#101820";
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = "#50eed0";
+      const top = Math.round(h * MARKER_HEIGHT);
+      for (let x = position(elapsed) - PERIOD; x < 1; x += PERIOD)
+        ctx.fillRect(Math.round(x * w), top, Math.round(w * BAND), h - top);
+      const bits = id === 0 ? Array(SLOTS).fill(0) : marker(id);
+      for (let i = 0; i < SLOTS; ++i) {
+        ctx.fillStyle = bits[i] ? "#fff" : "#000";
+        const start = Math.round(i * w / SLOTS);
+        ctx.fillRect(start, 0, Math.round((i + 1) * w / SLOTS) - start, top);
+      }
+    };
+  }
+  if (mode !== "webgl") throw new Error("Unknown renderer");
+  const gl = canvas.getContext("webgl2", {alpha: false, antialias: false});
+  if (!gl) throw new Error("WebGL 2 unavailable. Switch to Canvas 2D for a control.");
+  const program = gl.createProgram();
+  function attach(type, code) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, code);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program, shader);
+    gl.deleteShader(shader);
+  }
+  attach(gl.VERTEX_SHADER, `#version 300 es
+    void main() {
+      vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+      gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+    }`);
+  attach(gl.FRAGMENT_SHADER, `#version 300 es
+    precision highp float;
+    precision highp int;
+    uniform vec2 size;
+    uniform int frame;
+    uniform float offset;
+    out vec4 color;
+    void main() {
+      vec2 uv = gl_FragCoord.xy / size;
+      if (uv.y >= 1.0 - ${MARKER_HEIGHT}) {
+        int cell = min(33, int(uv.x * 34.0));
+        int value = 1 - cell;
+        if (cell >= 2) {
+          int bitIndex = 15 - (cell - 2) / 2;
+          value = ((frame >> bitIndex) & 1) ^ (cell & 1);
+        }
+        color = vec4(vec3(frame == 0 ? 0.0 : float(value)), 1.0);
+      } else {
+        bool band = mod(uv.x - offset, ${PERIOD}) < ${BAND};
+        vec3 rgb = band ? vec3(80, 238, 208) : vec3(16, 24, 32);
+        color = vec4(rgb / 255.0, 1.0);
+      }
+    }`);
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);
+  gl.uniform2f(gl.getUniformLocation(program, "size"), w, h);
+  const number = gl.getUniformLocation(program, "frame");
+  const offset = gl.getUniformLocation(program, "offset");
+  return (id, elapsed) => {
+    if (gl.isContextLost()) throw new Error("WebGL context lost");
+    gl.uniform1i(number, id);
+    gl.uniform1f(offset, position(elapsed));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+}
+
+"use strict";
+
+const $ = id => document.getElementById(id);
+const stage = $("stage"), statusBar = $("status"), button = $("start"), download = $("export");
+const controls = [$("mode"), $("hz"), $("seconds")];
+let active = null;
+let url;
+
+function preview() {
+  const target = stage.firstElementChild;
+  target.width = 1020;
+  target.height = 360;
+  makeRenderer(target, "2d")(0, 420);
+}
+
+function finish(message, report) {
+  if (active) cancelAnimationFrame(active.handle);
+  active = null;
+  button.textContent = "Starten";
+  for (const control of controls) control.disabled = false;
+  statusBar.textContent = message;
+  if (report) {
+    url = URL.createObjectURL(new Blob([JSON.stringify(report)], {type:"application/json"}));
+    download.href = url;
+    download.download = "40163531-" + report.mode + "-" + report.hz + "Hz.json";
+    download.hidden = false;
+  }
+}
+
+function interrupt(message) {
+  if (active) finish(message + " Keine verwertbare Messung gespeichert.");
+}
+
+function start() {
+  if (active) return interrupt("Gestoppt.");
+  if (url) URL.revokeObjectURL(url);
+  download.hidden = true;
+  download.removeAttribute("href");
+  const mode = $("mode").value, hz = Number($("hz").value), seconds = Number($("seconds").value);
+  const target = document.createElement("canvas");
+  target.setAttribute("aria-label", "Messfeld mit Bildnummer und vier beweglichen Streifen");
+  const ratio = window.devicePixelRatio || 1;
+  const width = target.width = Math.max(136, Math.round(stage.clientWidth * ratio));
+  const height = target.height = Math.max(30, Math.round(stage.clientHeight * ratio));
+  stage.replaceChildren(target);
+  let draw;
+  try {
+    draw = makeRenderer(target, mode);
+  } catch (err) {
+    finish("Fehler beim Start. " + err.message);
+    return;
+  }
+  const run = active = {handle: 0};
+  const samples = [];
+  let warmup, first;
+  button.textContent = "Stopp";
+  for (const control of controls) control.disabled = true;
+  statusBar.textContent = "Vorlauf und Messung laufen. Tab im Vordergrund lassen.";
+  const tick = time => {
+    const arrival = performance.now();
+    if (active !== run) return;
+    if (document.hidden || ratio !== window.devicePixelRatio) return interrupt("Anzeige geändert.");
+    try {
+      if (warmup === undefined) warmup = time;
+      if (time - warmup < 2000) {
+        draw(0, time - warmup);
+      } else {
+        if (first === undefined) first = time;
+        if (time - first >= seconds * 1000) {
+          const info = summarize(samples, hz);
+          const warning = Math.abs(info.meanHz - hz) / hz > 0.05 ? " Eingestellte Hz prüfen." : "";
+          finish(info.frames + " Aufrufe · " + info.meanHz.toFixed(1) + " Hz · " + info.rafGaps +
+            " rAF-Lücken · " + info.arrivalGaps + " Ankunftslücken." + warning,
+            {schema: 1, mode, hz, seconds, width, height, ratio, samples, summary: info});
+          return;
+        }
+        const id = samples.length + 1;
+        if (id >= 65535) throw new Error("Zu viele Bilder");
+        draw(id, time - first);
+        samples.push([id, time - first, arrival - first]);
+      }
+    } catch (err) {
+      return interrupt(err.message);
+    }
+    run.handle = requestAnimationFrame(tick);
+  };
+  run.handle = requestAnimationFrame(tick);
+}
+
+button.addEventListener("click", start);
+window.addEventListener("resize", () => interrupt("Fenstergröße geändert."));
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) interrupt("Tab ausgeblendet.");
+});
+preview();
+</script>
+</html>

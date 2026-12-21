@@ -11,6 +11,7 @@
 ### Stempeluhr (Fallback)
 | UTC | Agent/Modell | Task | Start-SHA | Scope | Status / Evidenz |
 |---|---|---|---|---|---|
+| 2026-12-21T05:16:39Z | Codex GPT-6 | CRT-40163531 | bf3fdee | chromium-40163531/ | IN_PROGRESS · Offline-Messung mit Tests veröffentlichen |
 <!-- /POSER-CI:v1 -->
 
 <!-- POSER-SNAKE:v2 -->
